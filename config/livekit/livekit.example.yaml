@@ -1,0 +1,15 @@
+port: 7880
+bind_addresses:
+  - ""
+rtc:
+  node_ip:
+    ipv4: __LIVEKIT_NODE_IP__
+  tcp_port: 7881
+  port_range_start: 50100
+  port_range_end: 50200
+  use_external_ip: false
+  enable_loopback_candidate: false
+keys:
+  __LIVEKIT_KEY__: __LIVEKIT_SECRET__
+logging:
+  level: info

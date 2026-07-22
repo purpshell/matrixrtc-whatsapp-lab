@@ -1,0 +1,39 @@
+{
+  "default_server_config": {
+    "m.homeserver": {
+      "base_url": "https://localhost",
+      "server_name": "localhost"
+    },
+    "m.rtc_foci": [
+      {
+        "type": "livekit",
+        "livekit_service_url": "https://localhost:8448/livekit/jwt"
+      }
+    ],
+    "org.matrix.msc4143.rtc_foci": [
+      {
+        "type": "livekit",
+        "livekit_service_url": "https://localhost:8448/livekit/jwt"
+      }
+    ]
+  },
+  "disable_custom_urls": false,
+  "disable_guests": true,
+  "brand": "Element",
+  "default_theme": "light",
+  "element_call": {
+    "use_exclusively": true,
+    "disabled": false
+  },
+  "features": {
+    "feature_group_calls": true,
+    "feature_video_rooms": true,
+    "feature_element_call_video_rooms": true
+  },
+  "setting_defaults": {
+    "breadcrumbs": true,
+    "feature_group_calls": true,
+    "feature_video_rooms": true,
+    "feature_element_call_video_rooms": true
+  }
+}

@@ -1,0 +1,137 @@
+name: matrixrtc-whatsapp-lab
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: element-local-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: synapse
+      POSTGRES_PASSWORD: synapse
+      POSTGRES_DB: synapse
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U synapse -d synapse]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  synapse:
+    image: matrixdotorg/synapse:v1.156.0
+    container_name: element-local-synapse
+    restart: unless-stopped
+    volumes:
+      - ./data/synapse:/data
+      - ./data/bridge/registration.yaml:/registration/whatsapp.yaml:ro
+    ports:
+      - 127.0.0.1:8008:8008
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  bridge:
+    image: ${BRIDGE_IMAGE:-matrixrtc-whatsapp-bridge:local}
+    container_name: element-call-bridge
+    restart: unless-stopped
+    build:
+      context: ./bridge
+      args:
+        BRIDGE_REPOSITORY: ${BRIDGE_REPOSITORY:-https://github.com/mautrix/whatsapp.git}
+        BRIDGE_REF: ${BRIDGE_REF:-rajeh/calls}
+    volumes:
+      - ./data/bridge:/data
+      - ./diagnostics/meowcaller:/diagnostics/meowcaller
+    ports:
+      - 127.0.0.1:29318:29318
+    depends_on:
+      - synapse
+      - proxy
+
+  bridge-localhost:
+    image: alpine/socat
+    container_name: element-call-bridge-localhost
+    restart: unless-stopped
+    network_mode: service:bridge
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        socat TCP-LISTEN:443,fork,reuseaddr,bind=127.0.0.1 TCP:proxy:443 &
+        socat TCP-LISTEN:8448,fork,reuseaddr,bind=127.0.0.1 TCP:proxy:8448 &
+        wait
+    depends_on:
+      - bridge
+      - proxy
+
+  element-web:
+    image: matrixrtc-element-web:local
+    container_name: element-local-web
+    restart: unless-stopped
+    build:
+      context: ./element-web
+      args:
+        ELEMENT_WEB_IMAGE: ${ELEMENT_WEB_IMAGE:-vectorim/element-web:v1.12.23}
+    volumes:
+      - ./config/element/config.json:/app/config.json:ro
+    ports:
+      - 127.0.0.1:8081:80
+    depends_on:
+      - synapse
+
+  livekit:
+    image: livekit/livekit-server:v1.13.3
+    container_name: element-call-livekit
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    volumes:
+      - ./data/livekit/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - 7881:7881/tcp
+      - 50100-50200:50100-50200/udp
+
+  jwt:
+    image: ghcr.io/element-hq/lk-jwt-service:0.5.0
+    container_name: element-call-jwt
+    restart: unless-stopped
+    environment:
+      LIVEKIT_JWT_BIND: :8080
+      LIVEKIT_URL: wss://localhost:8448/livekit/sfu
+      LIVEKIT_KEY: ${LIVEKIT_KEY:-devkey}
+      LIVEKIT_SECRET: ${LIVEKIT_SECRET:-devsecretdevsecretdevsecretdevsecret}
+      LIVEKIT_FULL_ACCESS_HOMESERVERS: localhost
+      LIVEKIT_INSECURE_SKIP_VERIFY_TLS: YES_I_KNOW_WHAT_I_AM_DOING
+    depends_on:
+      - livekit
+
+  jwt-localhost:
+    image: alpine/socat
+    container_name: element-call-jwt-localhost
+    restart: unless-stopped
+    network_mode: service:jwt
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        socat TCP-LISTEN:443,fork,reuseaddr,bind=127.0.0.1 TCP:proxy:443 &
+        socat TCP-LISTEN:8448,fork,reuseaddr,bind=127.0.0.1 TCP:proxy:8448 &
+        wait
+    depends_on:
+      - jwt
+      - proxy
+
+  proxy:
+    image: caddy:2-alpine
+    container_name: element-call-proxy
+    restart: unless-stopped
+    volumes:
+      - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/certs:/certs:ro
+    ports:
+      - 127.0.0.1:80:80
+      - 127.0.0.1:443:443
+      - 127.0.0.1:8448:8448
+    depends_on:
+      - jwt
+      - livekit

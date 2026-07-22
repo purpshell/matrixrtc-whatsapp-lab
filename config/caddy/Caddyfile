@@ -1,0 +1,46 @@
+https://localhost {
+	tls /certs/localhost.pem /certs/localhost-key.pem
+
+	@wellknown_client path /.well-known/matrix/client
+	header @wellknown_client Content-Type application/json
+	header @wellknown_client Access-Control-Allow-Origin "*"
+	header @wellknown_client Access-Control-Allow-Methods "GET, OPTIONS"
+	header @wellknown_client Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization"
+	respond @wellknown_client `{"m.homeserver":{"base_url":"https://localhost"},"m.rtc_foci":[{"type":"livekit","livekit_service_url":"https://localhost:8448/livekit/jwt"}],"org.matrix.msc4143.rtc_foci":[{"type":"livekit","livekit_service_url":"https://localhost:8448/livekit/jwt"}]}` 200
+
+	@wellknown_server path /.well-known/matrix/server
+	header @wellknown_server Content-Type application/json
+	respond @wellknown_server `{"m.server":"localhost:8448"}` 200
+
+	handle /_matrix/* {
+		reverse_proxy synapse:8008
+	}
+	handle /_synapse/* {
+		reverse_proxy synapse:8008
+	}
+	respond /healthz 200
+}
+
+https://localhost:8448 {
+	tls /certs/localhost.pem /certs/localhost-key.pem
+
+	@jwt path /livekit/jwt /livekit/jwt/*
+	handle @jwt {
+		uri strip_prefix /livekit/jwt
+		reverse_proxy jwt:8080
+	}
+
+	@sfu path /livekit/sfu /livekit/sfu/*
+	handle @sfu {
+		uri strip_prefix /livekit/sfu
+		reverse_proxy livekit:7880
+	}
+
+	handle /_matrix/* {
+		reverse_proxy synapse:8008
+	}
+	handle /_synapse/* {
+		reverse_proxy synapse:8008
+	}
+	respond /healthz 200
+}
